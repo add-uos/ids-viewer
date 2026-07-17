@@ -1,0 +1,12 @@
+{
+  "name": "ids-viewer",
+  "version": "1.0.0",
+  "description": "Hardware ID (PCI/USB .ids) screening tool with network-first fetching and local fallback.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

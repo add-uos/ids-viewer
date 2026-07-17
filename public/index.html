@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IDS Viewer — Hardware ID Screening</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: { bg: '#0F172A', accent: '#22C55E', text: '#F8FAFC' },
+            },
+            fontFamily: {
+              mono: ['Fira Code', 'ui-monospace', 'monospace'],
+              sans: ['Fira Sans', 'system-ui', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+      // No-flash theme init: apply saved/system theme before first paint.
+      (function () {
+        try {
+          var saved = localStorage.getItem('ids-theme');
+          var sys = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', saved || sys);
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Header -->
+      <header class="app-header">
+        <div class="flex items-center justify-between gap-3 px-4 py-2.5 flex-wrap">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="cpu" class="icon text-[22px]" style="color: var(--accent)"></i>
+            <h1 class="text-[15px] font-bold tracking-tight">IDS Viewer</h1>
+            <span class="text-[11px] text-[var(--text-muted)] hidden sm:inline"
+              >PCI / USB hardware ID screening</span
+            >
+          </div>
+
+          <div id="source-bar" class="flex items-center gap-2 flex-wrap">
+            <span id="chip-pci" class="src-chip hidden">
+              <i data-lucide="globe" class="icon"></i>
+              <span data-role="pci-label">PCI</span>
+              <span data-role="pci-version" class="text-[var(--text-muted)]"></span>
+            </span>
+            <span id="chip-usb" class="src-chip hidden">
+              <i data-lucide="globe" class="icon"></i>
+              <span data-role="usb-label">USB</span>
+              <span data-role="usb-version" class="text-[var(--text-muted)]"></span>
+            </span>
+          </div>
+
+          <div class="header-actions flex items-center gap-2">
+            <input
+              id="file-input"
+              type="file"
+              accept=".ids,text/plain"
+              multiple
+              class="hidden"
+            />
+            <button id="btn-theme" class="btn btn-sm btn-ghost" title="Toggle light / dark" aria-label="Toggle theme">
+              <i data-lucide="sun" class="icon theme-icon"></i>
+            </button>
+            <button id="btn-upload" class="btn btn-sm" title="Upload .ids file to merge">
+              <i data-lucide="upload" class="icon"></i>
+              <span class="label-text">Upload .ids</span>
+            </button>
+            <div id="export-dropdown" class="dropdown">
+              <button id="btn-export" class="btn btn-sm" title="Export filtered results">
+                <i data-lucide="download" class="icon"></i>
+                <span class="label-text">Export</span>
+                <i data-lucide="chevron-down" class="icon" style="width: 14px; height: 14px"></i>
+              </button>
+              <div class="dropdown-menu">
+                <div class="dropdown-item" data-export="csv">
+                  <i data-lucide="file-spreadsheet" class="icon"></i> Export CSV
+                </div>
+                <div class="dropdown-item" data-export="json">
+                  <i data-lucide="braces" class="icon"></i> Export JSON
+                </div>
+                <div class="dropdown-item" data-export="copy-selected">
+                  <i data-lucide="clipboard-copy" class="icon"></i> Copy selected (VID:PID)
+                </div>
+              </div>
+            </div>
+            <button id="btn-refresh" class="btn btn-sm btn-primary" title="Force refresh from network">
+              <i data-lucide="refresh-cw" class="icon"></i>
+              <span class="label-text">Refresh</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main 3-column layout -->
+      <main class="app-main">
+        <!-- Left: tabs + search + vendor tree -->
+        <section class="panel" id="left-panel">
+          <div class="tabs px-2 pt-1">
+            <button class="tab active" data-tab="pci">PCI</button>
+            <button class="tab" data-tab="usb">USB</button>
+          </div>
+          <div class="px-3 py-2 border-b border-[var(--border-soft)]">
+            <div class="search-wrap">
+              <i data-lucide="search" class="icon search-icon"></i>
+              <input
+                id="search-input"
+                class="search-input"
+                type="text"
+                placeholder="Search by ID (8086) or name (Ethernet)…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div class="flex items-center justify-between mt-2 text-[11px] text-[var(--text-muted)]">
+              <span id="match-info">—</span>
+              <button id="btn-clear-search" class="btn btn-ghost btn-sm hidden">
+                <i data-lucide="x" class="icon" style="width: 12px; height: 12px"></i>
+                Clear
+              </button>
+            </div>
+          </div>
+          <div class="panel-body" id="vendor-tree">
+            <div class="empty-state">
+              <i data-lucide="loader" class="icon"></i>
+              <span>Loading…</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Middle: device list -->
+        <section class="panel">
+          <div class="panel-header">
+            <i data-lucide="list" class="icon" style="color: var(--text-dim)"></i>
+            <span class="text-[13px] font-semibold flex-1 truncate" id="device-list-title">Devices</span>
+            <label class="switch" title="Only show devices that have subsystem/interface entries">
+              <input type="checkbox" id="only-with-sub" />
+              Only with sub-items
+            </label>
+            <span id="device-count" class="text-[11px] text-[var(--text-muted)]"></span>
+          </div>
+          <div class="panel-body" id="device-list">
+            <div class="empty-state">
+              <i data-lucide="mouse-pointer-click" class="icon"></i>
+              <span>Select a vendor to see its devices</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: detail -->
+        <section class="panel detail-panel">
+          <div class="panel-header">
+            <i data-lucide="info" class="icon" style="color: var(--text-dim)"></i>
+            <span class="text-[13px] font-semibold flex-1 truncate">Details</span>
+          </div>
+          <div class="panel-body" id="detail-panel">
+            <div class="empty-state">
+              <i data-lucide="component" class="icon"></i>
+              <span>Select a device to inspect its subsystems / interfaces</span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Status bar -->
+      <footer class="status-bar">
+        <span class="dot dot-load" id="status-dot"></span>
+        <span id="status-text">Initializing…</span>
+        <span class="ml-auto flex items-center gap-3" id="status-stats"></span>
+      </footer>
+    </div>
+
+    <!-- Drop overlay & toasts -->
+    <div class="drop-overlay" id="drop-overlay">
+      <div class="flex flex-col items-center gap-2">
+        <i data-lucide="file-up" style="width: 48px; height: 48px"></i>
+        <span>Drop .ids file to merge</span>
+      </div>
+    </div>
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

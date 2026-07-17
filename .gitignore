@@ -1,0 +1,13 @@
+# IDS Viewer runtime artifacts
+.ids-viewer.pid
+.ids-viewer.log
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
