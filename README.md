@@ -82,6 +82,43 @@ fuser -k 3000/tcp
 
 ---
 
+## 部署到 Vercel
+
+项目已支持 Vercel 部署：动态接口拆分为 `api/` 下的 Serverless Functions，静态文件在 `public/`，`vercel.json` 负责路由与函数配置。
+
+### 方式 A：Git 仓库连接（推荐）
+
+1. 把仓库推送到 GitHub/GitLab/Bitbucket。
+2. 在 Vercel 控制台 **Add New → Project**，导入该仓库。
+3. 框架预设选 **Other**，其余保持默认（无需 Build Command、无需 Output Directory）。
+4. 点击 **Deploy**。部署完成后访问 Vercel 分配的域名即可。
+
+### 方式 B：Vercel CLI
+
+```bash
+npm i -g vercel
+cd ids-viwer
+vercel          # 首次部署（预览）
+vercel --prod   # 部署到生产
+```
+
+### 关键配置说明（`vercel.json`）
+
+| 配置 | 作用 |
+|------|------|
+| `api/*.js` → Serverless Function | `/api/pci`、`/api/usb`、`/api/refresh`、`/api/status` |
+| `includeFiles: ids/**` | 把本地兜底 `.ids` 打包进函数运行时（函数默认不包含项目全部文件系统） |
+| `rewrites` | 把 `/`、`/app.js`、`/styles.css`、`/worker.js` 映射到 `public/` 下的实际文件 |
+| `maxDuration: 10` | 函数最大执行时长（Hobby 计划上限 10s；Pro 可调高） |
+
+> **关于缓存**：Serverless 函数无持久内存，但同一「温实例」会保留模块级缓存（`lib/sources.js` 中的 `cache`），所以高频访问时仍能命中缓存、减少对上游的请求。冷启动时会重新抓取（失败则回退 `ids/` 兜底）。
+>
+> **网络**：Vercel 函数可正常访问公网，因此上游 `pci-ids.ucw.cz` / `linux-usb.org` 通常直连成功，本地兜底仅作保险。
+>
+> **本地开发仍用 `node server.js`**：`server.js` 与 `api/*.js` 共享 `lib/sources.js`，两者行为一致。
+
+---
+
 ## 项目结构
 
 ```
@@ -94,8 +131,14 @@ ids-viwer/
     app.js             # 主逻辑：搜索 / 树 / 导出 / 上传 / 状态 / 主题
     worker.js          # Web Worker：.ids 解析 + 多源合并
     styles.css         # 亮暗主题（CSS 变量）、徽章、高亮、骨架屏
-  server.js            # Node 服务：静态托管 + /api 抓取 + 内存缓存 + 本地兜底
+  api/                 # Vercel Serverless Functions（与 server.js 行为一致）
+    pci.js  usb.js  refresh.js  status.js
+  lib/                 # 服务端共享逻辑（被 server.js 与 api/* 复用）
+    sources.js         # 数据源抓取 / 缓存 / 本地兜底
+    respond.js         # Vercel 函数响应工具
+  server.js            # 本地 Node 服务：静态托管 + /api 抓取 + 内存缓存 + 本地兜底
   ids-viewer.sh        # 服务管理脚本（start/stop/restart/status/logs/fg）
+  vercel.json          # Vercel 部署配置（函数、rewrites、includeFiles）
   package.json         # 仅声明 type:module 与启动脚本，无运行时依赖
   LICENSE              # MIT
   README.md
